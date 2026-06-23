@@ -69,7 +69,7 @@ if st.button("⚡ Executar Classificação da Triagem", type="primary", use_cont
             probabilidades = modelo_com_sat.predict_proba(paciente)[0]
             classes = modelo_com_sat.classes_
         else:
-            st.info("ℹ️ Processando dados com o modelo preditivo sem dados de saturação...")
+            
             paciente = pd.DataFrame([[idade, febre, tosse, dispneia, desconforto]], columns=col_sem_sat)
             resultado = modelo_sem_sat.predict(paciente)[0]
             probabilidades = modelo_sem_sat.predict_proba(paciente)[0]
