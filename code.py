@@ -1,59 +1,30 @@
-import pandas as pd
 import streamlit as st
-from sklearn.ensemble import RandomForestClassifier
+import pandas as pd
+import joblib
 
 st.set_page_config(page_title="Triagem de Pacientes - SRAG", layout="centered")
 
 st.title("🏥 Sistema de Triagem de Pacientes (SRAG)")
 st.write("Insira os dados do paciente abaixo para calcular a gravidade do caso.")
 
-# Usamos o cache para carregar os dados e treinar o modelo apenas uma vez
+# Carrega os modelos instantaneamente a partir dos ficheiros exportados
 @st.cache_resource
-def inicializar_modelos():
-    # Carregando os dados (certifique-se de que o arquivo 'dados.csv' esteja na mesma pasta)
+def carregar_modelos_treinados():
     try:
-        df_srag = pd.read_csv("dados.csv", sep=";", low_memory=False)
+        mod_com = joblib.load("modelo_com_sat.pkl")
+        mod_sem = joblib.load("modelo_sem_sat.pkl")
+        return mod_com, mod_sem
     except FileNotFoundError:
-        st.error("Erro: O arquivo 'dados.csv' não foi encontrado. Certifique-se de enviá-lo junto com o código.")
+        st.error("Erro: Os ficheiros do modelo (.pkl) não foram encontrados no repositório.")
         st.stop()
 
-    colunas_necessarias = ["NU_IDADE_N", "FEBRE", "TOSSE", "DISPNEIA", "DESC_RESP", "SATURACAO", "CLASSI_FIN"]
-    df_filtrado = df_srag[colunas_necessarias].dropna(subset=["CLASSI_FIN"])
-    df_filtrado = df_filtrado.apply(pd.to_numeric, errors="coerce")
-    df_filtrado = df_filtrado.dropna(subset=["CLASSI_FIN", "DISPNEIA", "TOSSE"])
+modelo_com_sat, modelo_sem_sat = carregar_modelos_treinados()
 
-    sintomas = ["FEBRE", "TOSSE", "DISPNEIA", "DESC_RESP", "SATURACAO"]
-    for sintoma in sintomas:
-        df_filtrado[sintoma] = df_filtrado[sintoma].apply(lambda x: 1 if x == 1 else 0)
+# Definição manual das colunas que os modelos esperam
+col_completo = ["NU_IDADE_N", "FEBRE", "TOSSE", "DISPNEIA", "DESC_RESP", "SATURACAO"]
+col_sem_sat = ["NU_IDADE_N", "FEBRE", "TOSSE", "DISPNEIA", "DESC_RESP"]
 
-    def definir_gravidade(linha):
-        if linha["CLASSI_FIN"] == 5:
-            return "Pouco Urgente"
-        elif linha["CLASSI_FIN"] in [1, 2, 3] and linha["SATURACAO"] == 0:
-            return "Urgente"
-        else:
-            return "Emergente"
-
-    df_filtrado["gravidade"] = df_filtrado.apply(definir_gravidade, axis=1)
-
-    X_completo = df_filtrado.drop(["CLASSI_FIN", "gravidade"], axis=1)
-    X_sem_sat = df_filtrado.drop(["CLASSI_FIN", "gravidade", "SATURACAO"], axis=1)
-    y = df_filtrado["gravidade"]
-
-    # Modelo completo (Usa a Saturação)
-    modelo_com_sat = RandomForestClassifier(n_estimators=100, random_state=42)
-    modelo_com_sat.fit(X_completo, y)
-
-    # Modelo sem Saturação
-    modelo_sem_sat = RandomForestClassifier(n_estimators=100, random_state=42)
-    modelo_sem_sat.fit(X_sem_sat, y)
-
-    return modelo_com_sat, modelo_sem_sat, X_completo.columns, X_sem_sat.columns
-
-# Inicializa o treino em segundo plano
-modelo_com_sat, modelo_sem_sat, col_completo, col_sem_sat = inicializar_modelos()
-
-# --- INTERFACE DO USUÁRIO ---
+# --- INTERFACE DO UTILIZADOR ---
 col1, col2 = st.columns(2)
 
 with col1:
@@ -89,7 +60,6 @@ if st.button("⚡ Executar Classificação da Triagem", type="primary"):
     cor_alerta = "🔴" if resultado == "Emergente" else "🟡" if resultado == "Urgente" else "🟢"
     st.subheader(f"Resultado: {cor_alerta} {resultado.upper()}")
     
-    # Exibir probabilidades
     st.write("**Probabilidades calculadas pelo modelo:**")
     for c, proba in zip(classes, probabilidades):
         st.progress(float(proba), text=f"{c}: {proba * 100:.1f}%")
